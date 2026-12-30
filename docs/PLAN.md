@@ -1,0 +1,114 @@
+# Build Plan
+
+The design is in [SPEC.md](SPEC.md). This is the order to build it in, and how to know each step is done.
+
+## Approach
+
+- **Build a thin end-to-end path first**, then add depth. Every milestone leaves something that runs.
+- **Build the fake provider before the real ones.** Failover cannot be developed against providers that rarely fail on demand.
+- **Add telemetry from the first milestone.** It is how the later ones get debugged.
+- **A milestone is done when its exit test passes in CI**, not when the code is written.
+
+## Stack
+
+| Concern | Choice |
+|---|---|
+| Runtime and packaging | Python 3.13, `uv` |
+| Web | FastAPI, Uvicorn |
+| Upstream HTTP | `httpx` |
+| Limits | Redis with Lua scripts |
+| Ledger | Postgres, SQLAlchemy Core, Alembic |
+| Telemetry | OpenTelemetry, `prometheus-client`, Grafana |
+| Quality | `ruff`, `pyright` strict, `pytest`, `hypothesis`, `testcontainers`, `import-linter` |
+| Load | k6 |
+
+## Milestones
+
+### M0: Foundation
+
+- Project skeleton, linting, strict typing, CI
+- Compose file with Redis, Postgres, Prometheus, Grafana and OTel Collector
+- Typed configuration and catalog validation
+- Health endpoints and one trace visible end to end
+
+**Exit test:** a fresh clone starts with one command, and an invalid catalog stops startup with a readable error.
+
+### M1: One request, end to end
+
+- Canonical request, response and chunk types
+- Fake provider with scriptable faults
+- OpenAI adapter, always streaming upstream
+- `/v1/chat/completions` in both modes
+
+**Exit test:** the official OpenAI SDK works unmodified against the gateway, and a client disconnect cancels the upstream call.
+
+### M2: Three providers
+
+- Anthropic adapter, including tool calls and usage
+- Ollama adapter with explicit context size
+- Error classification and capability filtering
+
+**Exit test:** the same contract suite passes for all three adapters, including a multi-turn tool conversation.
+
+### M3: Failover
+
+- Planner and executor with the commit point
+- Four timeouts under one shared deadline
+- Circuit breaker, cooldowns and retry budget
+- Failover metrics and attempt spans
+
+**Exit test:** every row of the failure table (SPEC §5.2) has a test. With the primary down, success stays at or above 99.9%. A mid-stream failure never produces `[DONE]`.
+
+This is the core of the project and deserves the most care.
+
+### M4: Teams, limits and budgets
+
+- Gateway keys and admin API
+- Atomic admission and settlement scripts
+- Usage stream, ledger writer and reconciliation check
+- Behaviour when Redis is unavailable
+
+**Exit test:** 500 concurrent requests against a budget that covers 50 never exceed it. Killing a replica mid-request releases its reservation. Replaying the usage stream changes nothing in the ledger.
+
+### M5: Operations
+
+- Three Grafana dashboards and alert rules, provisioned from files
+- Graceful shutdown
+- Load tests, profiling and fixes
+
+**Exit test:** SPEC §10 targets are measured and published, including any that were missed. A rolling restart under load drops no streams.
+
+### M6: Presentation
+
+- README with architecture, quick start and measured results
+- Scripted demo: send traffic, kill the primary, watch Grafana show failover with no client errors, then exhaust a budget
+- Short design notes on the commit point and on reserve-and-settle
+
+**Exit test:** someone new can run the demo from the README, with no API keys.
+
+## Dependencies
+
+```
+M0 ─► M1 ─► M2 ─► M3 ─► M5 ─► M6
+       └────────► M4 ───┘
+```
+
+M4 needs only M1, so it can move earlier if budgets matter more than failover.
+
+If scope has to shrink, cut in this order: the Redis outage fallback, reconciliation, then the third dashboard. Do not cut the fake provider, the commit point or atomic admission. Without them this is a thin wrapper around an HTTP client.
+
+## Risks
+
+| Risk | Response |
+|---|---|
+| Translation bugs in streamed tool calls | Contract tests from recorded streams, before M3 builds on them |
+| Python misses the latency target | Measure from M1. Profile first, then consider moving the hot path to Go. |
+| Provider APIs change | Vendor formats stay inside adapters; a scheduled job runs a small live smoke test |
+| Prices go stale | Prices live in the catalog with a date; compare against provider invoices |
+| Scope grows | The "Not in v1" list in the spec is binding until M6 |
+
+## First steps
+
+1. Agree on the decisions in SPEC §2, especially Python (D1) and Postgres (D4).
+2. Build M0.
+3. Write the fake provider before the first real adapter.
