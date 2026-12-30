@@ -3,7 +3,7 @@
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Any, Self
 
 import yaml
 from pydantic import (
@@ -16,6 +16,8 @@ from pydantic import (
     ValidationError,
     model_validator,
 )
+
+from gateway.domain.money import Prices
 
 
 class CatalogError(Exception):
@@ -41,8 +43,18 @@ class _Strict(BaseModel):
 
 class Capability(StrEnum):
     TOOLS = "tools"
+    FORCED_TOOL_CHOICE = "forced_tool_choice"
     VISION = "vision"
+    JSON_OBJECT = "json_object"
     JSON_SCHEMA = "json_schema"
+
+
+class ProviderKind(StrEnum):
+    """The wire format a provider speaks."""
+
+    OPENAI = "openai"
+    ANTHROPIC = "anthropic"
+    OLLAMA = "ollama"
 
 
 class Pricing(_Strict):
@@ -53,12 +65,29 @@ class Pricing(_Strict):
     cache_write: Price
     output: Price
 
+    @property
+    def prices(self) -> Prices:
+        return Prices(self.input, self.cache_read, self.cache_write, self.output)
+
+
+class Provider(_Strict):
+    kind: ProviderKind
+    base_url: str
+    api_key_env: str | None = None
+    """Name of the environment variable holding the key. Never the key itself."""
+
 
 class ModelSpec(_Strict):
     context_window: PositiveInt
     max_output: PositiveInt
     capabilities: frozenset[Capability] = frozenset()
     price_per_mtok: Pricing
+    image_tokens: PositiveInt = 1600
+    """Input tokens to assume for each image."""
+    unsupported_params: frozenset[str] = frozenset()
+    """Tuning parameters this model rejects. They are dropped and reported."""
+    request_defaults: dict[str, Any] = {}
+    """Fields added to the provider request unless the client set them."""
 
     @model_validator(mode="after")
     def _output_fits_context(self) -> Self:
@@ -86,11 +115,16 @@ class Route(_Strict):
 
 
 class Catalog(_Strict):
+    providers: Annotated[dict[str, Provider], Field(min_length=1)]
     models: Annotated[dict[ModelId, ModelSpec], Field(min_length=1)]
     routes: Annotated[dict[str, Route], Field(min_length=1)]
 
     @model_validator(mode="after")
     def _routes_are_consistent(self) -> Self:
+        for model in self.models:
+            if (provider := model.split("/", 1)[0]) not in self.providers:
+                raise ValueError(f"model '{model}' uses unknown provider '{provider}'")
+
         for name, route in self.routes.items():
             if "/" in name:
                 raise ValueError(f"route '{name}' cannot contain '/', which marks a pinned model")

@@ -5,7 +5,10 @@ description = "One endpoint for every LLM provider, with failover, budgets and r
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
     "fastapi>=0.170.7",
+    "httpx2>=2.18.4",
     "opentelemetry-exporter-otlp-proto-http>=1.46.2",
     "opentelemetry-instrumentation-fastapi>=0.67b2",
     "opentelemetry-sdk>=1.46.2",
@@ -13,7 +16,9 @@ dependencies = [
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.5",
-    "uvicorn>=0.58.0",
+    "redis>=8.2.1",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "uvicorn[standard]>=0.58.0",
 ]
 
 [project.scripts]
@@ -24,11 +29,12 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/gateway"]
+packages = ["src/gateway", "src/fake_provider"]
 
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]
+extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "RUF", "SIM"]
@@ -45,12 +51,18 @@ venv = ".venv"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--strict-markers --strict-config"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [dependency-groups]
 dev = [
     "httpx2>=2.18.4",
+    "hypothesis>=6.179.0",
+    "import-linter>=2.18",
+    "openai>=3.76.1",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "ruff>=0.17.8",
     "types-pyyaml>=6.0.12.20261230",
 ]

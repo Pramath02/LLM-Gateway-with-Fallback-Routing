@@ -14,8 +14,15 @@ CATALOG = load_catalog(Path(__file__).parents[2] / "catalog.yaml")
 def test_models_lists_routes_before_pinned_models() -> None:
     with TestClient(create_app(CATALOG)) as client:
         body = client.get("/v1/models").json()
-    assert [m["id"] for m in body["data"]] == ["smart", "fake/primary", "fake/backup"]
-    assert [m["owned_by"] for m in body["data"]] == ["gateway", "fake", "fake"]
+    assert [m["id"] for m in body["data"]] == [
+        "smart",
+        "local",
+        "fake-openai/primary",
+        "fake-anthropic/backup",
+        "fake-ollama/local",
+    ]
+    assert body["data"][0]["owned_by"] == "gateway"
+    assert body["data"][2]["owned_by"] == "fake-openai"
 
 
 def test_metrics_are_exposed() -> None:

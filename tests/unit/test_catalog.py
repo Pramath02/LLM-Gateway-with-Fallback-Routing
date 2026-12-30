@@ -8,6 +8,8 @@ from gateway.catalog import CatalogError, load_catalog
 ROOT = Path(__file__).parents[2]
 
 VALID = """
+providers:
+  fake: { kind: openai, base_url: http://localhost }
 models:
   fake/a:
     context_window: 1000
@@ -28,7 +30,11 @@ def write(tmp_path: Path, text: str) -> Path:
 
 def test_shipped_catalog_is_valid() -> None:
     catalog = load_catalog(ROOT / "catalog.yaml")
-    assert [t.model for t in catalog.routes["smart"].targets] == ["fake/primary", "fake/backup"]
+    assert [t.model for t in catalog.routes["smart"].targets] == [
+        "fake-openai/primary",
+        "fake-anthropic/backup",
+        "fake-ollama/local",
+    ]
 
 
 def test_prices_are_exact(tmp_path: Path) -> None:
@@ -41,6 +47,7 @@ def test_prices_are_exact(tmp_path: Path) -> None:
     [
         ("targets: [fake/a]", "targets: [fake/typo]", "unknown model 'fake/typo'"),
         ("targets: [fake/a]", "targets: [fake/a, fake/a]", "more than once"),
+        ("  fake: {", "  other: {", "unknown provider 'fake'"),
         ("targets: [fake/a]", "targets: []", "at least 1 item"),
         ("default_max_tokens: 50", "default_max_tokens: 500", "allows 100"),
         ("default_max_tokens: 50", "deadlin_s: 50", "deadlin_s"),

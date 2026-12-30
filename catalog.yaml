@@ -1,23 +1,39 @@
-# Models and fallback routes. Prices are US dollars per million tokens.
+# Providers, models and fallback routes. Prices are US dollars per million tokens.
 #
-# The fake provider needs no API key. Its prices are invented, so that budgets
-# and cost dashboards have something to show.
+# These providers are simulated, so the whole stack runs without API keys. Their
+# prices are invented. For real providers, see catalog.live.yaml.
+
+providers:
+  fake-openai: { kind: openai, base_url: "http://localhost:9100/v1" }
+  fake-anthropic: { kind: anthropic, base_url: "http://localhost:9100" }
+  fake-ollama: { kind: ollama, base_url: "http://localhost:9100" }
 
 models:
-  fake/primary:
+  fake-openai/primary:
     context_window: 128000
     max_output: 8192
-    capabilities: [tools, vision, json_schema]
+    capabilities: [tools, forced_tool_choice, vision, json_object, json_schema]
     price_per_mtok: { input: "2.00", cache_read: "0.20", cache_write: "2.50", output: "10.00" }
 
-  fake/backup:
-    context_window: 128000
+  fake-anthropic/backup:
+    context_window: 200000
     max_output: 8192
-    capabilities: [tools, json_schema]
-    price_per_mtok: { input: "0.50", cache_read: "0.05", cache_write: "0.60", output: "2.00" }
+    capabilities: [tools, forced_tool_choice, vision, json_schema]
+    price_per_mtok: { input: "3.00", cache_read: "0.30", cache_write: "3.75", output: "15.00" }
+
+  fake-ollama/local:
+    context_window: 8192
+    max_output: 4096
+    capabilities: [tools, json_object, json_schema]
+    price_per_mtok: { input: "0", cache_read: "0", cache_write: "0", output: "0" }
 
 routes:
+  # Tried in this order. The local model is a free last resort.
   smart:
     targets:
-      - fake/primary
-      - fake/backup
+      - fake-openai/primary
+      - fake-anthropic/backup
+      - { model: fake-ollama/local, first_token_timeout_s: 60 }
+
+  local:
+    targets: [fake-ollama/local]
