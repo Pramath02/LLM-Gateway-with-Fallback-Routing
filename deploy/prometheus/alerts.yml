@@ -1,0 +1,66 @@
+# Alerts describe symptoms that need a person. An open circuit breaker is not one of
+# them: that is the gateway coping.
+groups:
+  - name: gateway
+    rules:
+      - alert: ErrorBudgetBurningFast
+        expr: |
+          (
+            sum(rate(gateway_requests_total{outcome=~"error|interrupted"}[5m]))
+              / sum(rate(gateway_requests_total[5m])) > 0.0144
+          ) and (
+            sum(rate(gateway_requests_total{outcome=~"error|interrupted"}[1h]))
+              / sum(rate(gateway_requests_total[1h])) > 0.0144
+          )
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: Failures would use up a month's 99.9% target in about two days
+
+      - alert: RouteFailing
+        expr: |
+          sum by (route) (rate(gateway_requests_total{outcome="error"}[2m]))
+            / sum by (route) (rate(gateway_requests_total[2m])) > 0.5
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: Most requests to route {{ $labels.route }} are failing
+
+      - alert: ProviderAccountRejected
+        expr: sum by (provider, model) (increase(gateway_attempts_total{result=~"misconfigured|quota"}[5m])) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.provider }} refuses our account for {{ $labels.model }}: check key and credit"
+
+      - alert: BudgetsNotEnforced
+        expr: min(gateway_store_up) == 0
+        labels: { severity: page }
+        annotations:
+          summary: Redis is unreachable, so budgets are not being checked
+
+      - alert: LedgerBehind
+        expr: max(gateway_ledger_lag_seconds) > 120
+        for: 2m
+        labels: { severity: ticket }
+        annotations:
+          summary: Usage is not reaching Postgres
+
+      - alert: LedgerDrift
+        expr: abs(gateway_ledger_drift_usd) > 0.01
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: The budget counter of {{ $labels.team }} disagrees with the ledger
+
+      - alert: BudgetNearlySpent
+        expr: max by (team) (gateway_budget_used_ratio) > 0.8
+        labels: { severity: notify }
+        annotations:
+          summary: "{{ $labels.team }} has used {{ $value | humanizePercentage }} of its monthly budget"
+
+      - alert: GatewayDown
+        expr: up{job="gateway"} == 0
+        for: 30s
+        labels: { severity: page }
+        annotations:
+          summary: A gateway replica cannot be reached
