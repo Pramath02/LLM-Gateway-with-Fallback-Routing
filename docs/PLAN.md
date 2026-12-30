@@ -108,8 +108,35 @@ If scope has to shrink, cut in this order: the Redis outage fallback, reconcilia
 | Prices go stale | Prices live in the catalog with a date; compare against provider invoices |
 | Scope grows | The "Not in v1" list in the spec is binding until M6 |
 
-## First steps
+## Results
 
-1. Agree on the decisions in SPEC §2, especially Python (D1) and Postgres (D4).
-2. Build M0.
-3. Write the fake provider before the first real adapter.
+Measured on 2026-12-31 on an Apple M1 laptop. The gateway, the simulator, Redis, Postgres, monitoring and the load generator shared a virtual machine with 2 CPUs and 3 GB of memory. Each run lasted 20 to 40 seconds.
+
+| Target | Result |
+|---|---|
+| Added latency p50 under 5 ms, p99 under 20 ms, at 200 requests/s | **Met.** 99% under 2 ms once warm |
+| Success at least 99.9% with the primary down | **Met.** 4,001 of 4,001 |
+| 1,000 concurrent streams on one replica | **Met.** 3,689 of 3,689 completed, using one full CPU core |
+| Budget holds under concurrency | **Met.** 500 simultaneous requests, exactly the 50 affordable ones admitted |
+| Restart drops no streams | **Partly shown.** 50 of 50 live streams finished while one replica shut down. A rolling restart of several replicas was not tested. |
+
+Things worth knowing beside those numbers:
+
+- "Added latency" is the time before the provider is called. End to end, a request through the gateway took 2.8 ms at the median and 26 ms at p99. An earlier run straight to the simulator took 1.2 ms and 3.7 ms.
+- A freshly started replica is slower. In the first run after a start, about 1% of requests waited more than 100 ms.
+- 1,000 streams is close to the ceiling of one replica on this hardware. Add replicas beyond that.
+
+### What testing found
+
+| Found by | Problem | Fix |
+|---|---|---|
+| 500-request budget test | One failed connection in a burst looked like a Redis outage, which suspended budgets and admitted 450 requests | Queue for connections, retry once, make admission repeatable |
+| Limiter tests | Free models made the script subtract `-0`, which Redis rejects | Handle zero explicitly |
+| 1,000-stream test | The default limit of 1,024 open files failed 88% of requests | Raise the limit, and warn when it is low |
+| Outage load test | The breaker took too long to open after healthy traffic | Shorten its window from 30 s to 10 s |
+| Demo | Requests blocked only by reservations were told not to retry | Return 429 for those, 402 only when the money is spent |
+
+### Not yet verified
+
+- **Real provider accounts.** All testing used the simulator. `catalog.live.yaml` follows the providers' documentation but has not been run with real keys.
+- **Several replicas** behind a load balancer. The limiter is tested with two instances sharing Redis; whole gateways are not.

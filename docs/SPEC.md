@@ -1,6 +1,6 @@
 # LLM Gateway: Technical Specification
 
-Status: draft. Build order is in [PLAN.md](PLAN.md).
+Status: implemented. Build order and results are in [PLAN.md](PLAN.md).
 
 ## 1. What this is
 
@@ -82,11 +82,13 @@ src/gateway/
   api/               chat, models, admin, health, error rendering
   domain/            canonical request/response/chunk types, errors, money
   providers/         base protocol, openai, anthropic, ollama
+  service.py         one request, from admission to settlement
   routing/           planner, executor, breaker, retry budget
   limits/            admission, settlement, lua/
   ledger/            stream consumer, repositories, migrations
   telemetry/         tracing, metrics
-tests/               unit, contract, integration, load, fake_provider/
+src/fake_provider/   provider simulator
+tests/               unit, contract, integration, load
 deploy/              prometheus and grafana configuration
 ```
 
@@ -135,7 +137,8 @@ Errors use the OpenAI error shape. Status codes are chosen with client SDK behav
 | Invalid request | 400 | |
 | Request larger than the team's whole token bucket | 413 | A 429 here would be retried forever and never succeed |
 | Rate limited | 429 | With an accurate `retry-after` |
-| Budget exhausted | 402 | Not 429, since retrying cannot help |
+| Budget spent | 402 | Not 429, since retrying cannot help |
+| Budget held by requests in progress | 429 | Most reservations are partly returned, so a retry may succeed |
 | Every target failed | 503 | With `x-should-retry: false`; we have already retried |
 | Provider rejected **our** credentials | 502 if no fallback | Never 401, which would tell the client its own key is wrong |
 
@@ -186,19 +189,21 @@ A single timeout cannot separate a dead provider from a long answer. There are f
 
 The whole-request deadline is shared by all attempts. An attempt does not start unless enough time remains for it to succeed.
 
-Non-streaming requests have no visible first token, so upstream calls **always stream** and the gateway assembles the response. That gives one execution path and the same fast failure detection for both modes.
+Non-streaming requests have no visible first token, so upstream calls **always stream** and the gateway assembles the response. That gives the same fast failure detection in both modes. The client of a non-streaming request sees nothing until the end, so its commit point is the complete answer, and even a late failure can be hidden.
 
 ### 5.5 Preventing retry storms
 
-- Each target is tried once. With only one eligible target, it gets one retry with full jitter.
-- A retry budget caps extra attempts at 20% of recent requests per replica, with a small minimum so low traffic can still fail over. In a wide outage, the gateway sheds load rather than multiplying it.
-- An open breaker skips its target without spending retry budget.
+- Each target is tried once per request, so failover never multiplies the load on any one provider.
+- With only one eligible target, it gets one retry with full jitter.
+- A retry budget caps those repeats at 20% of recent requests per replica, with a small reserve for low traffic.
+
+Failover itself has no budget. Capping it would refuse requests in the first seconds of an outage, before the breaker opens, which is when failover matters most.
 
 ### 5.6 Circuit breaker
 
 One per target, with the usual closed, open and half-open states.
 
-- Opens at a 50% failure rate over 30 s, given at least 10 samples. Without that minimum, one failure at 3 a.m. opens it.
+- Opens at a 50% failure rate over 10 s, given at least 10 samples. Without that minimum, one failure at 3 a.m. opens it.
 - Stays open for 15 s, doubling to a maximum of 2 minutes.
 - Half-open admits exactly **one** probe.
 
@@ -221,9 +226,12 @@ now = redis TIME                          -- never the replica's clock
 release expired reservations
 refill the request and token buckets
 if any bucket is short       -> deny, with retry_after
-if spent + reserved + worst_case > budget -> deny
+if spent + worst_case > budget            -> deny, spent
+if spent + reserved + worst_case > budget -> deny, try again soon
 deduct from buckets, add reservation      -- only after every check passes
 ```
+
+The script recognises a request it has already admitted, so it can be repeated if only the reply was lost.
 
 Separate checks would leak: a request passing the first and failing the second has already consumed the first.
 
@@ -233,7 +241,7 @@ The two limits are deliberately different:
 |---|---|---|
 | Purpose | Smooth out load | Protect money |
 | Reserves | Input + **expected** output | Input + **maximum** output |
-| Can overshoot | Yes, the bucket goes negative and recovers | No, apart from input estimation error |
+| Can overshoot | Yes, the bucket goes negative and recovers | No, apart from input estimation error and attempts abandoned before a failover |
 
 Using maximum output for the token limit would throttle teams that set a high `max_tokens` and rarely use it.
 
@@ -279,6 +287,8 @@ Failing closed turns a cache outage into a total outage. Failing open removes sp
 - Usage events wait in a bounded memory buffer and are replayed on recovery.
 - An alert fires immediately.
 
+Because an outage suspends budgets, a false alarm is costly. Bursts queue for a connection instead of failing, and one failed call is retried before an outage is declared.
+
 ## 7. Provider adapters
 
 ```python
@@ -302,6 +312,8 @@ Adapters translate and classify errors. They do not retry, choose routes or touc
 | `finish_reason`: `stop`, `length`, `tool_calls` | `end_turn` or `stop_sequence`, `max_tokens`, `tool_use` |
 | Usage in one final chunk | Split between `message_start` and `message_delta` |
 
+Extended thinking is a compromise. Current models think before answering, but the OpenAI format has nowhere to return that reasoning, so it is not carried across tool calls. Anthropic accepts this, at some cost in quality.
+
 Two more traps: OpenAI only streams usage when `stream_options.include_usage` is set, so the gateway always sets it. Anthropic can send an `error` event inside a 200 response, so status codes alone are not enough.
 
 ### Ollama
@@ -313,18 +325,22 @@ Uses the native `/api/chat` endpoint, to control the context size. Ollama can si
 - **Changes meaning** (tools, images, JSON schema): the target is removed from the plan. If none remain, the client gets a 400 naming the feature.
 - **Only tunes output** (`seed`, some sampling settings): dropped and reported in `x-gateway-dropped-params`.
 
-Nothing is dropped silently.
+Nothing is dropped silently. The catalog can also name parameters a particular model rejects, since models from one provider differ.
 
 ## 8. Configuration and data
 
 The catalog is a YAML file in version control, so model and price changes are reviewed. It is validated fully at startup, and an invalid file stops the process.
 
 ```yaml
+providers:
+  anthropic: { kind: anthropic, base_url: https://api.anthropic.com, api_key_env: ANTHROPIC_API_KEY }
+
 models:
   anthropic/<model-id>:
     context_window: <tokens>
     max_output: <tokens>
     capabilities: [tools, vision, json_schema]
+    unsupported_params: [temperature]
     price_per_mtok: { input: "<usd>", cache_read: "<usd>", cache_write: "<usd>", output: "<usd>" }
 
 routes:
@@ -395,7 +411,7 @@ Alerts cover symptoms: success rate burning its error budget, a whole route fail
 
 ### Targets
 
-These are hypotheses until the load test measures them.
+These were set before building and then measured.
 
 | Target | Value |
 |---|---|
@@ -405,10 +421,13 @@ These are hypotheses until the load test measures them.
 | Success rate with the primary provider fully down | ≥ 99.9% |
 | Budget overshoot under concurrent load | No more than input estimation error |
 
+Results are in [PLAN.md](PLAN.md#results).
+
 ## 11. Operational behaviour
 
 - **Shutdown:** on SIGTERM, fail `/readyz`, stop accepting requests, finish active streams up to the deadline, flush settlements and telemetry, then exit. The orchestrator's grace period must exceed the request deadline.
 - **Connections:** one long-lived HTTP pool per provider, so TLS handshakes are not paid per request. Pool size is explicit, and waiting for a connection has its own short timeout.
+- **Open files:** a stream holds two, one for the client and one for the provider. The common default of 1,024 fails at about 500 streams. The gateway raises its limit at startup and warns if it cannot.
 - **Backpressure:** a slow client slows the upstream read. Chunks are never buffered without limit.
 - **Proxies:** streaming responses set `Cache-Control: no-cache` and `X-Accel-Buffering: no`. Otherwise nginx may hold tokens back.
 
