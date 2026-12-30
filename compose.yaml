@@ -1,0 +1,32 @@
+# Local stack. Ports are bound to 127.0.0.1, so nothing is reachable from the network.
+name: llm-gateway
+
+services:
+  gateway:
+    build: .
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      GATEWAY_OTLP_ENDPOINT: http://jaeger:4318
+    volumes:
+      - ./catalog.yaml:/app/catalog.yaml:ro
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports: ["127.0.0.1:16686:16686"]
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      # No login on a local-only stack. Do not deploy with these settings.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
