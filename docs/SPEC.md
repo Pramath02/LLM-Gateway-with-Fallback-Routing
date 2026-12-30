@@ -38,7 +38,7 @@ It makes four promises, and the design follows from them:
 |---|---|---|---|
 | D1 | Python and FastAPI | The work is almost all waiting on network I/O, and Python makes translation code quick to change. | Go would have better tail latency and memory use. Revisit if §10 targets are missed. |
 | D2 | OpenAI wire format as the public API | Existing SDKs work after changing `base_url`. | Provider-specific features need explicit extensions. |
-| D3 | Raw `httpx`, not provider SDKs | The SDKs retry internally by default. Hidden retries under our own multiply load and break deadlines. | We maintain the wire types ourselves. |
+| D3 | Raw `httpx2`, not provider SDKs | The SDKs retry internally by default. Hidden retries under our own multiply load and break deadlines. | We maintain the wire types ourselves. |
 | D4 | Postgres, in addition to Redis | Money needs a durable, queryable ledger. Redis is for fast decisions, not records. | One more service to run. |
 | D5 | One process per container | Prometheus scrapes, breakers and connection pools stay coherent. Scale with replicas. | More containers. |
 | D6 | One Redis primary, no Cluster | Admission is one atomic script over several keys. | Redis is a scaling ceiling, though a distant one. |

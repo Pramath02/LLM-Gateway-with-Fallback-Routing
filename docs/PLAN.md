@@ -15,7 +15,7 @@ The design is in [SPEC.md](SPEC.md). This is the order to build it in, and how t
 |---|---|
 | Runtime and packaging | Python 3.13, `uv` |
 | Web | FastAPI, Uvicorn |
-| Upstream HTTP | `httpx` |
+| Upstream HTTP | `httpx2` |
 | Limits | Redis with Lua scripts |
 | Ledger | Postgres, SQLAlchemy Core, Alembic |
 | Telemetry | OpenTelemetry, `prometheus-client`, Grafana |
