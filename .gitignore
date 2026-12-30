@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+dist/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+.DS_Store
+.idea/
+.vscode/
+.claude/
+CLAUDE.md
