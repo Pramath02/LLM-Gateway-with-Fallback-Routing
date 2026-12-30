@@ -1,0 +1,89 @@
+# Real providers. Copy the keys you have into .env, then start with:
+#
+#   GATEWAY_CATALOG=./catalog.live.yaml docker compose up --build
+#
+# Model limits and prices were copied from the providers' documentation on 2026-12-31.
+# Check them before relying on the costs:
+#   https://platform.claude.com/docs/en/about-claude/pricing
+#   https://developers.openai.com/api/docs/pricing
+#
+# Some providers charge more for long prompts. Where they do, context_window is set to
+# the point where the higher price begins, so the prices here are always the right ones.
+
+providers:
+  openai:
+    kind: openai
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+  anthropic:
+    kind: anthropic
+    base_url: https://api.anthropic.com
+    api_key_env: ANTHROPIC_API_KEY
+  ollama:
+    kind: ollama
+    base_url: http://host.docker.internal:11434
+
+models:
+  anthropic/claude-sonnet-5-6:
+    context_window: 1000000
+    max_output: 128000
+    capabilities: [tools, vision, json_schema]
+    unsupported_params: [temperature, top_p]
+    price_per_mtok: { input: "2.00", cache_read: "0.10", cache_write: "2.50", output: "10.00" }
+    request_defaults: { cache_control: { type: ephemeral } }
+
+  anthropic/claude-haiku-5-5:
+    context_window: 100000
+    max_output: 64000
+    capabilities: [tools, vision, json_schema]
+    unsupported_params: [temperature, top_p]
+    price_per_mtok: { input: "0.10", cache_read: "0.01", cache_write: "0.125", output: "0.50" }
+
+  # No tools here: on this endpoint OpenAI's current models allow function calling only
+  # with reasoning off, and this one cannot turn it off. Requests with tools skip it.
+  openai/gpt-6.2-sol:
+    context_window: 272000
+    max_output: 128000
+    capabilities: [vision, json_object, json_schema]
+    unsupported_params: [temperature, top_p]
+    price_per_mtok: { input: "2.00", cache_read: "0.10", cache_write: "2.50", output: "10.00" }
+
+  openai/gpt-6.1-terra:
+    context_window: 272000
+    max_output: 128000
+    capabilities: [tools, forced_tool_choice, vision, json_object, json_schema]
+    unsupported_params: [reasoning_effort]
+    request_defaults: { reasoning_effort: none }
+    price_per_mtok: { input: "1.00", cache_read: "0.05", cache_write: "1.25", output: "5.00" }
+
+  openai/gpt-6-luna:
+    context_window: 272000
+    max_output: 128000
+    capabilities: [tools, forced_tool_choice, vision, json_object, json_schema]
+    unsupported_params: [reasoning_effort]
+    request_defaults: { reasoning_effort: none }
+    price_per_mtok: { input: "0.10", cache_read: "0.01", cache_write: "0.125", output: "0.50" }
+
+  # Small enough for a laptop. Install it with: ollama pull qwen3:4b
+  ollama/qwen3:4b:
+    context_window: 8192
+    max_output: 4096
+    capabilities: [tools, json_object, json_schema]
+    price_per_mtok: { input: "0", cache_read: "0", cache_write: "0", output: "0" }
+
+routes:
+  # These models may think silently before answering, so they get longer to start.
+  smart:
+    deadline_s: 300
+    default_max_tokens: 8192
+    targets:
+      - { model: anthropic/claude-sonnet-5-6, first_token_timeout_s: 60, idle_timeout_s: 60 }
+      - { model: openai/gpt-6.2-sol, first_token_timeout_s: 60, idle_timeout_s: 60 }
+      - { model: openai/gpt-6.1-terra, first_token_timeout_s: 20 }
+
+  fast:
+    default_max_tokens: 4096
+    targets:
+      - { model: anthropic/claude-haiku-5-5, first_token_timeout_s: 20 }
+      - { model: openai/gpt-6-luna, first_token_timeout_s: 20 }
+      - { model: ollama/qwen3:4b, first_token_timeout_s: 60 }

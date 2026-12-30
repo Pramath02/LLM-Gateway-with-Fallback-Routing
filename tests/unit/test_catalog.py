@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from gateway.catalog import CatalogError, load_catalog
+from gateway.catalog import CatalogError, ProviderKind, load_catalog
 
 ROOT = Path(__file__).parents[2]
 
@@ -35,6 +35,11 @@ def test_shipped_catalog_is_valid() -> None:
         "fake-anthropic/backup",
         "fake-ollama/local",
     ]
+
+
+def test_live_catalog_is_valid() -> None:
+    catalog = load_catalog(ROOT / "catalog.live.yaml")
+    assert {provider.kind for provider in catalog.providers.values()} == set(ProviderKind)
 
 
 def test_prices_are_exact(tmp_path: Path) -> None:

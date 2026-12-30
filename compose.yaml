@@ -5,6 +5,8 @@ services:
   gateway:
     build: .
     ports: ["127.0.0.1:8080:8080"]
+    env_file: [{ path: .env, required: false }]
+    extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
       GATEWAY_REDIS_URL: redis://redis:6379/0
       GATEWAY_DATABASE_URL: &database postgresql+asyncpg://gateway:gateway@postgres:5432/gateway
@@ -15,12 +17,13 @@ services:
          "fake-anthropic": "http://fake-provider:9100",
          "fake-ollama": "http://fake-provider:9100"}
     volumes:
-      - ./catalog.yaml:/app/catalog.yaml:ro
+      - ${GATEWAY_CATALOG:-./catalog.yaml}:/app/catalog.yaml:ro
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_started }
       fake-provider: { condition: service_started }
-    stop_grace_period: 130s  # longer than any request may take
+    stop_grace_period: 310s  # longer than any request may take
+    ulimits: &many_connections { nofile: 65536 }
 
   migrate:
     build: .
@@ -36,6 +39,7 @@ services:
     environment:
       FAKE_PROVIDER_HOST: 0.0.0.0
     ports: ["127.0.0.1:9100:9100"]
+    ulimits: *many_connections
     healthcheck: { disable: true }
 
   redis:
@@ -57,6 +61,21 @@ services:
       interval: 2s
       retries: 20
 
+  # Load test: docker compose run --rm load
+  load:
+    image: grafana/k6:latest
+    profiles: [load]
+    command: ["run", "/scripts/chat.js"]
+    environment:
+      GATEWAY_ADMIN_TOKEN: ${GATEWAY_ADMIN_TOKEN:-local-admin}
+      SCENARIO: ${SCENARIO:-steady}
+      STREAMS: ${STREAMS:-1000}
+      RATE: ${RATE:-200}
+      DURATION: ${DURATION:-40s}
+    ulimits: *many_connections
+    volumes: ["./tests/load:/scripts:ro"]
+    depends_on: [gateway]
+
   jaeger:
     image: jaegertracing/jaeger:2.23.0
     ports: ["127.0.0.1:16686:16686"]
@@ -65,7 +84,7 @@ services:
     image: prom/prometheus:v3.17.0
     ports: ["127.0.0.1:9090:9090"]
     volumes:
-      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus:/etc/prometheus:ro
 
   grafana:
     image: grafana/grafana:13.4.1
@@ -77,6 +96,7 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
     volumes:
       - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro
 
 volumes:
   redis:
