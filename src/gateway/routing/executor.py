@@ -101,7 +101,7 @@ class Execution:
     ) -> None:
         self._executor = executor
         self._plan = plan
-        self._request = request
+        self.request = request
         self._cooling = cooling
         self._deadline = asyncio.get_running_loop().time() + plan.deadline_s
         self._stream: AsyncGenerator[Event] | None = None
@@ -191,12 +191,12 @@ class Execution:
             ).inc()
         attempt = self._begin(candidate)
         adapter = self._executor.adapters[candidate.provider]
-        attempt.dropped = adapter.unsupported(self._request) | {
+        attempt.dropped = adapter.unsupported(self.request) | {
             name
             for name in candidate.spec.unsupported_params
-            if getattr(self._request, name, None) is not None
+            if getattr(self.request, name, None) is not None
         }
-        request = self._request
+        request = self.request
         if attempt.dropped:
             request = request.model_copy(update=dict.fromkeys(attempt.dropped))
         self._stream = adapter.stream(
@@ -212,7 +212,7 @@ class Execution:
         try:
             while (event := await self._next(attempt)) is not None:
                 self._buffer.append(event)
-                if self._request.stream and not isinstance(event, Usage):
+                if self.request.stream and not isinstance(event, Usage):
                     self._executor.breakers[candidate.id].succeeded()
                     return None
         except ProviderError as exc:

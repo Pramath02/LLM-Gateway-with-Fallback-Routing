@@ -2,10 +2,10 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter
 from pydantic import BaseModel
 
-from gateway.catalog import Catalog
+from gateway.api.dependencies import PrincipalDep, ServicesDep
 
 router = APIRouter(prefix="/v1", tags=["models"])
 
@@ -23,9 +23,9 @@ class ModelList(BaseModel):
 
 
 @router.get("/models")
-async def list_models(request: Request) -> ModelList:
-    """List routes, which can fall back, followed by pinned models, which cannot."""
-    catalog: Catalog = request.app.state.catalog
+async def list_models(principal: PrincipalDep, services: ServicesDep) -> ModelList:
+    """List what this key may use: routes, which can fall back, then single models."""
+    catalog = services.chat.catalog
     routes = [Model(id=name, owned_by="gateway") for name in catalog.routes]
     pinned = [Model(id=name, owned_by=name.split("/", 1)[0]) for name in catalog.models]
-    return ModelList(data=routes + pinned)
+    return ModelList(data=[m for m in routes + pinned if principal.team.may_use(m.id)])

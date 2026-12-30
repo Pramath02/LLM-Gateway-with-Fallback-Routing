@@ -23,6 +23,7 @@ dependencies = [
 
 [project.scripts]
 gateway = "gateway.main:run"
+gateway-migrate = "gateway.ledger.migrate:run"
 
 [build-system]
 requires = ["hatchling"]
@@ -44,7 +45,8 @@ select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "RUF", "SIM"]
 
 [tool.pyright]
 include = ["src", "tests"]
-typeCheckingMode = "strict"
+typeCheckingMode = "standard"
+strict = ["src"]
 venvPath = "."
 venv = ".venv"
 
@@ -66,3 +68,26 @@ dev = [
     "ruff>=0.17.8",
     "types-pyyaml>=6.0.12.20261230",
 ]
+
+[tool.importlinter]
+root_packages = ["gateway", "fake_provider"]
+
+[[tool.importlinter.contracts]]
+name = "Dependencies point inwards"
+type = "layers"
+layers = [
+  "gateway.main",
+  "gateway.api",
+  "gateway.service",
+  "gateway.auth",
+  "gateway.ledger",
+  "gateway.limits | gateway.routing",
+  "gateway.providers",
+  "gateway.catalog",
+  "gateway.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "The simulator is independent of the gateway"
+type = "independence"
+modules = ["gateway", "fake_provider"]
