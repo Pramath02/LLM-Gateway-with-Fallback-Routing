@@ -15,7 +15,7 @@ class State(IntEnum):
 
 @dataclass(frozen=True, slots=True)
 class BreakerPolicy:
-    window_s: float = 30.0
+    window_s: float = 10.0
     min_samples: int = 10
     failure_rate: float = 0.5
     open_s: float = 15.0

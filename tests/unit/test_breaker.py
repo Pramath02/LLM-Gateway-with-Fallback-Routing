@@ -45,7 +45,7 @@ def test_tolerates_a_minority_of_failures(breaker: CircuitBreaker) -> None:
 
 def test_old_failures_are_forgotten(breaker: CircuitBreaker, clock: Clock) -> None:
     fail(breaker, 9)
-    clock.now = 31
+    clock.now = 11
     fail(breaker, 9)
     assert breaker.state is State.CLOSED
 

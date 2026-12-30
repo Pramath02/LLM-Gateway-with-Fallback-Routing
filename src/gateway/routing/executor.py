@@ -281,8 +281,8 @@ class Execution:
         if error is None:
             self._end(attempt, "ok")
             return
-        self._end(attempt, error.failure)
         attempt.span.set_status(Status(StatusCode.ERROR, error.failure))
+        self._end(attempt, error.failure)
         candidate = attempt.candidate
         breaker = self._executor.breakers[candidate.id]
         if error.failure.is_unhealthy:
