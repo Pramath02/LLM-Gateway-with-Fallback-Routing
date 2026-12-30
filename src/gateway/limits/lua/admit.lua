@@ -56,7 +56,9 @@ if tokens < wanted then
   return reply('tokens', (wanted - tokens) * 60000 / tokens_cap, #expired)
 end
 local reserved = tonumber(redis.call('HGET', KEYS[3], 'reserved') or '0')
-if tonumber(spent) + reserved + cost > budget then return reply('budget', 0, #expired) end
+if tonumber(spent) + cost > budget then return reply('budget', 0, #expired) end
+-- Enough money, but requests in progress hold it. Most will give some back.
+if tonumber(spent) + reserved + cost > budget then return reply('reserved', 1000, #expired) end
 
 requests, tokens = requests - 1, tokens - wanted
 save(KEYS[1], requests)

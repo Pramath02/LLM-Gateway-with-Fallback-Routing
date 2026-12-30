@@ -66,7 +66,7 @@ async def test_concurrent_requests_cannot_overspend(limiter: Limiter, redis: Red
         try:
             grant = await limiter.admit(TEAM, demand(cost=20))
         except GatewayError as exc:
-            assert exc.status == 402
+            assert exc.code in {"budget_exhausted", "budget_reserved"}
             return False
         await asyncio.sleep(0.05)
         await limiter.settle(Settlement(grant, 1, 20, "[]"))
@@ -80,7 +80,7 @@ async def test_concurrent_requests_cannot_overspend(limiter: Limiter, redis: Red
 async def test_unused_reservations_are_returned(limiter: Limiter, redis: Redis) -> None:
     grant = await limiter.admit(TEAM, demand(cost=900))
     assert await budget(redis) == (0, 900)
-    assert (await refusal(limiter, TEAM, demand(cost=200))).code == "budget_exhausted"
+    assert (await refusal(limiter, TEAM, demand(cost=200))).code == "budget_reserved"
     await limiter.settle(Settlement(grant, 1, 10, "[]"))
     assert await budget(redis) == (10, 0)
     await limiter.admit(TEAM, demand(cost=200))
@@ -119,7 +119,7 @@ async def test_settling_twice_charges_once(limiter: Limiter, redis: Redis) -> No
 async def test_a_crashed_replicas_reservation_expires(limiter: Limiter, redis: Redis) -> None:
     lost = demand(cost=900, deadline_s=-29.9)  # leases last 30 s beyond the deadline
     await limiter.admit(TEAM, lost)
-    assert (await refusal(limiter, TEAM, demand(cost=900))).status == 402
+    assert (await refusal(limiter, TEAM, demand(cost=900))).code == "budget_reserved"
     await asyncio.sleep(0.15)
     await limiter.admit(TEAM, demand(cost=900))
     assert await budget(redis) == (0, 900)

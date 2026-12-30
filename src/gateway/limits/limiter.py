@@ -254,6 +254,14 @@ class Limiter:
                 "This request could exceed what is left of the team's monthly budget.",
                 "insufficient_quota",
             )
+        if limit == "reserved":
+            return GatewayError(
+                429,
+                "budget_reserved",
+                "Requests in progress hold the rest of the team's monthly budget.",
+                "rate_limit_error",
+                {"retry-after": str(math.ceil(wait_s))},
+            )
         return GatewayError(
             429,
             "rate_limit_exceeded",
