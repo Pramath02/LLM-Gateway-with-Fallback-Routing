@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" role="img" aria-label="LLM Gateway: one endpoint, every model, automatic failover">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1220"/><stop offset="1" stop-color="#14213a"/></linearGradient>
+  </defs>
+  <rect width="1200" height="340" rx="18" fill="url(#bg)"/>
+  <g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="64" y="148" font-size="62" font-weight="700" fill="#f8fafc">LLM Gateway</text>
+    <text x="66" y="198" font-size="25" fill="#cbd5e1">One endpoint. Every model.</text>
+    <text x="66" y="232" font-size="25" fill="#cbd5e1">Automatic failover.</text>
+  </g>
+  <g fill="none" stroke-width="3" stroke-linecap="round">
+    <path d="M590 170H692" stroke="#94a3b8"/>
+    <path d="M812 170C870 170 868 80 936 80" stroke="#f87171" stroke-dasharray="4 10"/>
+    <path d="M812 170H936" stroke="#34d399"/>
+    <path d="M812 170C870 170 868 260 936 260" stroke="#475569"/>
+  </g>
+  <circle cx="580" cy="170" r="10" fill="#94a3b8"/>
+  <rect x="692" y="122" width="120" height="96" rx="16" fill="#1e293b" stroke="#60a5fa" stroke-width="3"/>
+  <path d="M722 170h50m-16-16 16 16-16 16" fill="none" stroke="#60a5fa" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="600">
+    <rect x="936" y="52" width="200" height="56" rx="12" fill="#1e293b" stroke="#f87171" stroke-width="2"/><text x="960" y="87" fill="#fca5a5">Primary  ✕</text>
+    <rect x="936" y="142" width="200" height="56" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="2"/><text x="960" y="177" fill="#6ee7b7">Backup  ✓</text>
+    <rect x="936" y="232" width="200" height="56" rx="12" fill="#1e293b" stroke="#475569" stroke-width="2"/><text x="960" y="267" fill="#cbd5e1">Local model</text>
+  </g>
+</svg>
