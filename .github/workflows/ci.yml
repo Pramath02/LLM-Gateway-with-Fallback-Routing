@@ -16,6 +16,16 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      redis:
+        image: redis:8.12.2-alpine
+        ports: ["6379:6379"]
+      postgres:
+        image: postgres:17.12-alpine
+        env: { POSTGRES_USER: gateway, POSTGRES_PASSWORD: gateway, POSTGRES_DB: gateway }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U gateway" --health-interval 2s --health-retries 20
     steps:
       # Pinned to commits, because a tag can be moved to different code.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -23,5 +33,6 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff format --check .
       - run: uv run ruff check .
+      - run: uv run lint-imports
       - run: uv run pyright
       - run: uv run pytest
