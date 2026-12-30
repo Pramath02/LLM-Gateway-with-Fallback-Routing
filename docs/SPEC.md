@@ -283,8 +283,9 @@ Failing closed turns a cache outage into a total outage. Failing open removes sp
 
 ```python
 class ProviderAdapter(Protocol):
-    def stream(self, req: ChatRequest, target: Target,
-               timeouts: Timeouts) -> AsyncIterator[Chunk]: ...
+    def stream(
+        self, req: ChatRequest, target: Target, timeouts: Timeouts
+    ) -> AsyncIterator[Chunk]: ...
 ```
 
 Adapters translate and classify errors. They do not retry, choose routes or touch limits. Adding a provider means one file plus contract tests.
