@@ -101,6 +101,8 @@ class Target(_Strict):
 
     model: ModelId
     first_token_timeout_s: PositiveFloat = 15.0
+    idle_timeout_s: PositiveFloat = 20.0
+    """Longest allowed gap between pieces of an answer."""
 
     @model_validator(mode="before")
     @classmethod

@@ -112,6 +112,8 @@ async def open_stream(
             yield response
     except httpx.PoolTimeout as exc:
         raise ProviderError(Failure.SATURATED, "no free connection to provider") from exc
+    except httpx.ConnectTimeout as exc:
+        raise ProviderError(Failure.UNAVAILABLE, "ConnectTimeout") from exc
     except httpx.TimeoutException as exc:
         raise ProviderError(Failure.TIMEOUT, type(exc).__name__) from exc
     except httpx.TransportError as exc:
