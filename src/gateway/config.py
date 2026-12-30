@@ -11,3 +11,5 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8080
     catalog_path: Path = Path("catalog.yaml")
+    otlp_endpoint: str | None = None
+    """Base URL of an OTLP/HTTP trace collector. Tracing is not exported when unset."""
