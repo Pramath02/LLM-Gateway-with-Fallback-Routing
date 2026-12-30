@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import resource
 import signal
 import socket
 import sys
@@ -33,6 +34,8 @@ from gateway.telemetry.tracing import build_tracer_provider, instrument
 
 log = logging.getLogger(__name__)
 
+_WANTED_FILES = 16_384
+
 
 def _breakers(catalog: Catalog) -> dict[str, CircuitBreaker]:
     def build(model_id: str) -> CircuitBreaker:
@@ -49,7 +52,8 @@ async def _services(
 ) -> AsyncGenerator[Services]:
     """Build everything a replica needs, and shut it down in the right order."""
     tracer = provider.get_tracer("gateway")
-    redis = connect(settings.redis_url, timeout_s=0.25)
+    # Patient, because a false alarm suspends budget checks.
+    redis = connect(settings.redis_url, timeout_s=1.0)
     slow_redis = connect(
         settings.redis_url, timeout_s=15, connections=8
     )  # for reads that wait on purpose
@@ -123,8 +127,21 @@ class _Server(uvicorn.Server):
         loop.call_later(self._drain_delay_s, super().handle_exit, sig, frame)
 
 
+def _allow_many_connections() -> None:
+    """Raise the open file limit. A stream holds two files: its client and its provider."""
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    wanted = _WANTED_FILES if hard == resource.RLIM_INFINITY else min(_WANTED_FILES, hard)
+    if soft < wanted:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+        soft = wanted
+    if soft < _WANTED_FILES:
+        log.warning("only %d open files allowed: about %d streams at once", soft, soft // 2)
+
+
 def run() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logging.getLogger("httpx2").setLevel(logging.WARNING)  # it logs every request
+    _allow_many_connections()
     settings = Settings()
     try:
         catalog = load_catalog(settings.catalog_path)

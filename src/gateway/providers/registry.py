@@ -16,7 +16,7 @@ _ANTHROPIC_VERSION = "2023-06-01"
 
 # Reads have no limit here. The router times first tokens and gaps itself.
 _TIMEOUT = httpx.Timeout(None, connect=2.0, write=10.0, pool=1.0)
-_LIMITS = httpx.Limits(max_connections=1000, max_keepalive_connections=200, keepalive_expiry=30)
+_LIMITS = httpx.Limits(max_connections=4000, max_keepalive_connections=200, keepalive_expiry=30)
 
 
 def _headers(provider: Provider) -> dict[str, str]:
