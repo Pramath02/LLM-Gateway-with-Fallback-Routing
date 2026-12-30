@@ -1,0 +1,23 @@
+# Models and fallback routes. Prices are US dollars per million tokens.
+#
+# The fake provider needs no API key. Its prices are invented, so that budgets
+# and cost dashboards have something to show.
+
+models:
+  fake/primary:
+    context_window: 128000
+    max_output: 8192
+    capabilities: [tools, vision, json_schema]
+    price_per_mtok: { input: "2.00", cache_read: "0.20", cache_write: "2.50", output: "10.00" }
+
+  fake/backup:
+    context_window: 128000
+    max_output: 8192
+    capabilities: [tools, json_schema]
+    price_per_mtok: { input: "0.50", cache_read: "0.05", cache_write: "0.60", output: "2.00" }
+
+routes:
+  smart:
+    targets:
+      - fake/primary
+      - fake/backup
