@@ -59,7 +59,7 @@ It makes four promises, and the design follows from them:
                          OpenAI · Anthropic · Ollama       ▼
                                                     ledger writer ─► Postgres
 
- OTLP traces ─► OTel Collector        /metrics ─► Prometheus ─► Grafana
+ OTLP traces ─► Jaeger                /metrics ─► Prometheus ─► Grafana
 ```
 
 ### Request lifecycle
@@ -87,7 +87,7 @@ src/gateway/
   ledger/            stream consumer, repositories, migrations
   telemetry/         tracing, metrics
 tests/               unit, contract, integration, load, fake_provider/
-deploy/              compose, prometheus, grafana, otel-collector
+deploy/              prometheus and grafana configuration
 ```
 
 `domain/` imports nothing from the other packages. Only `providers/` knows any vendor's format. An import-linter rule enforces both in CI.

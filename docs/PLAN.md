@@ -27,7 +27,7 @@ The design is in [SPEC.md](SPEC.md). This is the order to build it in, and how t
 ### M0: Foundation
 
 - Project skeleton, linting, strict typing, CI
-- Compose file with Redis, Postgres, Prometheus, Grafana and OTel Collector
+- Compose file with the gateway, Prometheus, Jaeger and Grafana
 - Typed configuration and catalog validation
 - Health endpoints and one trace visible end to end
 
@@ -63,6 +63,7 @@ This is the core of the project and deserves the most care.
 
 ### M4: Teams, limits and budgets
 
+- Redis and Postgres added to the compose file
 - Gateway keys and admin API
 - Atomic admission and settlement scripts
 - Usage stream, ledger writer and reconciliation check
