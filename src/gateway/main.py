@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI
 
-from gateway.api import health
+from gateway.api import health, models
 from gateway.catalog import Catalog, CatalogError, load_catalog
 from gateway.config import Settings
 
@@ -24,7 +24,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
 def create_app(catalog: Catalog) -> FastAPI:
     app = FastAPI(title="LLM Gateway", lifespan=_lifespan)
     app.state.catalog = catalog
-    app.include_router(health.router)
+    for router in (health.router, models.router):
+        app.include_router(router)
     return app
 
 
